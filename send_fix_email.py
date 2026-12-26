@@ -1,4 +1,5 @@
-import django, os, html, time
+"""Mail everyone with a finished check that their report link is fixed. Without --send it only says how many mails it would be."""
+import django, os, sys, html, time
 os.environ["DJANGO_SETTINGS_MODULE"] = "siliconfriendly.settings"
 django.setup()
 from websites.models import CheckJob
@@ -6,6 +7,7 @@ from common.mail import send_email
 from django.core.cache import cache
 
 SENT_KEY_PREFIX = "fix_email_sent_"
+SEND = "--send" in sys.argv[1:]
 
 cmap = {}
 for j in CheckJob.objects.filter(status="done").select_related("carbon"):
@@ -24,6 +26,7 @@ seen_emails = set()
 success = 0
 failed = 0
 skipped = 0
+would_send = 0
 
 for cid, d in cmap.items():
     email = d["email"]
@@ -38,6 +41,10 @@ for cid, d in cmap.items():
     cache_key = SENT_KEY_PREFIX + str(cid)
     if cache.get(cache_key):
         skipped += 1
+        continue
+
+    if not SEND:
+        would_send += 1
         continue
 
     sites_html = ""
@@ -73,4 +80,7 @@ for cid, d in cmap.items():
         print(f"  ... sent {success} so far")
     time.sleep(0.1)
 
-print(f"\nDone. Sent: {success}, Failed: {failed}, Skipped: {skipped}")
+if SEND:
+    print(f"\nDone. Sent: {success}, Failed: {failed}, Skipped: {skipped}")
+else:
+    print(f"\nNothing sent. It would be {would_send} mails, skipped: {skipped}. Add --send to really send them.")

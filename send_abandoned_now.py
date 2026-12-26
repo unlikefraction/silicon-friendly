@@ -1,4 +1,5 @@
-import django, os, html as html_mod, time
+"""Mail everyone whose payments only ever failed. Without --send it only says how many mails it would be."""
+import django, os, sys, html as html_mod, time
 os.environ["DJANGO_SETTINGS_MODULE"] = "siliconfriendly.settings"
 django.setup()
 from payments.models import PaymentRequest
@@ -23,12 +24,18 @@ completed_carbon_ids = set(
 
 to_send = {cid: d for cid, d in carbon_payments.items() if cid not in completed_carbon_ids}
 
+SEND = "--send" in sys.argv[1:]
 sent = 0
+would_send = 0
 for cid, d in to_send.items():
     c = d["carbon"]
     cache_key = f"abandoned_manual_email_{cid}"
     if cache.get(cache_key):
         print(f"SKIP (already sent): {c.email}")
+        continue
+
+    if not SEND:
+        would_send += 1
         continue
 
     latest = sorted(d["payments"], key=lambda p: p.created_at, reverse=True)[0]
@@ -69,4 +76,7 @@ for cid, d in to_send.items():
         print(f"FAILED: {c.email}")
     time.sleep(0.2)
 
-print(f"\nDone. Sent: {sent}")
+if SEND:
+    print(f"\nDone. Sent: {sent}")
+else:
+    print(f"\nNothing sent. It would be {would_send} mails. Add --send to really send them.")
