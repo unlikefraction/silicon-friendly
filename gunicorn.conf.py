@@ -1,5 +1,5 @@
-bind = 'unix:/home/ubuntu/silicon-friendly/gunicorn.sock'
-workers = 4
+bind = '127.0.0.1:8105'
+workers = 2
 worker_class = 'gthread'
 threads = 4
 max_requests = 1000
