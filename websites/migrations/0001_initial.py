@@ -3,6 +3,7 @@
 import django.db.models.deletion
 import pgvector.django.vector
 from django.db import migrations, models
+from pgvector.django import VectorExtension
 
 
 class Migration(migrations.Migration):
@@ -14,6 +15,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        # The column websites.embedding needs this. Does nothing where it is switched on already.
+        VectorExtension(),
         migrations.CreateModel(
             name='Website',
             fields=[
