@@ -35,7 +35,15 @@ def _compute_level(obj):
     return highest
 
 
+class WebsiteQuerySet(models.QuerySet):
+    def missing_search_data(self):
+        """Websites whose embedding or keywords could not be made yet."""
+        return self.filter(models.Q(embedding__isnull=True) | models.Q(keywords__isnull=True)).distinct()
+
+
 class Website(models.Model):
+    objects = WebsiteQuerySet.as_manager()
+
     url = models.CharField(max_length=255, unique=True)
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True, default="")

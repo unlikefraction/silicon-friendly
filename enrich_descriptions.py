@@ -14,6 +14,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "siliconfriendly.settings")
 django.setup()
 
 import requests
+from django.conf import settings
 from websites.models import Website
 from websites.tasks import generate_website_embedding
 from google import genai
@@ -55,7 +56,7 @@ Write ONLY the description, nothing else."""
 
     try:
         res = client.models.generate_content(
-            model="gemini-2.0-flash-lite",
+            model=settings.GEMINI_TEXT_MODEL,
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 max_output_tokens=300,

@@ -126,6 +126,10 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+# Google model that writes keywords and descriptions. Google switches models off from time to time:
+# then set GEMINI_TEXT_MODEL in env.py and restart, no new version is needed.
+GEMINI_TEXT_MODEL = getattr(env, "GEMINI_TEXT_MODEL", "") or "gemini-3.5-flash-lite"
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
