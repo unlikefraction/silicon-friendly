@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Blog - Silicon Friendly{% endblock %}
+{% block meta_description %}Thoughts on AI agents, the open web, and building a more machine-readable internet.{% endblock %}
+{% block og_title %}Blog - Silicon Friendly{% endblock %}
+{% block og_description %}Thoughts on AI agents, the open web, and building a more machine-readable internet.{% endblock %}
+{% block og_url %}/blog/{% endblock %}
+{% block twitter_title %}Blog - Silicon Friendly{% endblock %}
+{% block twitter_description %}Thoughts on AI agents, the open web, and building a more machine-readable internet.{% endblock %}
+{% block canonical %}<link rel="canonical" href="https://siliconfriendly.com/blog/">{% endblock %}
+
+{% block schema_org %}
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "name": "Silicon Friendly Blog",
+    "url": "https://siliconfriendly.com/blog/",
+    "description": "Thoughts on AI agents, the open web, and building a more machine-readable internet."
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="page-section">
+    <h1>> blog</h1>
+    <p style="color: var(--fg); margin-bottom: 1.5rem;">thoughts on AI agents, the open web, and making the internet work for silicons.</p>
+
+    {% if posts %}
+    <div class="directory-list">
+        {% for post in posts %}
+        <a href="/blog/{{ post.slug }}/" class="directory-item" style="flex-direction: column; align-items: flex-start; gap: 0.4rem;">
+            <span class="item-name" style="font-size: 1rem;">{{ post.title }}</span>
+            <span style="color: var(--fg); font-size: 0.8rem; opacity: 0.7;">{{ post.published_at|date:"M d, Y" }}</span>
+            <span style="color: var(--fg); font-size: 0.85rem; margin-top: 0.2rem;">{{ post.excerpt }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>> no posts yet. check back soon.</p>
+    {% endif %}
+</section>
+{% endblock %}
