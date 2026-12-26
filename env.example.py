@@ -2,6 +2,8 @@ import os
 
 # Gemini
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+# Model for keywords and descriptions. Leave empty for the default in siliconfriendly/settings.py
+GEMINI_TEXT_MODEL = os.environ.get('GEMINI_TEXT_MODEL', '')
 
 # DigitalOcean Spaces
 DO_SPACES_NAME = os.environ.get('DO_SPACES_NAME', '')

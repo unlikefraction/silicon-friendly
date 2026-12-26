@@ -6,7 +6,9 @@ import subprocess
 import time
 import requests as http_requests
 from celery import shared_task
+from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import Count
 from google import genai
 from google.genai import types as genai_types
@@ -61,6 +63,8 @@ CRITERIA_DOCS = {
     "l5_cross_service_handoff": "Supports cross-service handoff between agents",
 }
 
+EMBEDDING_MODEL = "gemini-embedding-001"
+
 _GEMINI_CLIENT = None
 
 
@@ -80,7 +84,15 @@ def _normalise_token(t):
 
 @shared_task
 def generate_website_embedding(website_id):
-    from websites.models import Website, Keyword
+    """Make the search data of a website: the embedding and the keywords.
+
+    Each part runs on its own, so one failing does not cost the other. A failed part leaves one
+    clear ERROR line in the log and stays empty in the database. That is the mark for doing it
+    again: Website.objects.missing_search_data() finds it, and so does
+    `manage.py fill_search_data`. A website that already had data keeps the old data; then only
+    the log shows the failure.
+    """
+    from websites.models import Website
 
     try:
         website = Website.objects.get(id=website_id)
@@ -88,15 +100,34 @@ def generate_website_embedding(website_id):
         return
 
     text = f"{website.name}. {website.description}"
-    client = _get_client()
+    failed = []
+    for part, model, make in (
+        ("embedding", EMBEDDING_MODEL, _generate_embedding),
+        ("keywords", settings.GEMINI_TEXT_MODEL, _generate_keywords),
+    ):
+        try:
+            make(website, text)
+        except Exception as e:
+            failed.append(part)
+            logger.error(
+                "SEARCH DATA MISSING: no %s for website %s, model %s: %s. Do it again with: manage.py fill_search_data --run",
+                part, website_id, model, _short_reason(e),
+            )
+    return {"website": website_id, "failed": failed}
 
-    # Generate embedding
+
+def _short_reason(e):
+    """One line without the long answer of the API."""
+    return " ".join(f"{type(e).__name__} {e}".split())[:300]
+
+
+def _generate_embedding(website, text):
     config = genai_types.EmbedContentConfig(
         task_type="RETRIEVAL_DOCUMENT",
         output_dimensionality=768,
     )
-    res = client.models.embed_content(
-        model="gemini-embedding-001",
+    res = _get_client().models.embed_content(
+        model=EMBEDDING_MODEL,
         contents=[text],
         config=config,
     )
@@ -109,14 +140,10 @@ def generate_website_embedding(website_id):
     website.embedding = embedding
     website.save(update_fields=["embedding"])
 
-    # Generate keywords
-    _generate_keywords(website, text)
-
 
 def _generate_keywords(website, text):
     from websites.models import Keyword
 
-    client = _get_client()
     prompt = f"Generate 20 search keywords/tokens for this website. Return a JSON array of strings.\n\nWebsite: {website.name}\nDomain: {website.url}\nDescription: {text}"
 
     config = genai_types.GenerateContentConfig(
@@ -126,35 +153,40 @@ def _generate_keywords(website, text):
             items=genai_types.Schema(type=genai_types.Type.STRING),
         ),
     )
-    res = client.models.generate_content(
-        model="gemini-2.0-flash-lite",
+    res = _get_client().models.generate_content(
+        model=settings.GEMINI_TEXT_MODEL,
         contents=prompt,
         config=config,
     )
+    tokens = _keyword_tokens(res.text)
 
+    with transaction.atomic():
+        # Clear old keywords for this website
+        website.keywords.clear()
+        for t in tokens:
+            kw, _ = Keyword.objects.get_or_create(token=t)
+            kw.websites.add(website)
+
+
+def _keyword_tokens(answer):
+    """Turn the model's answer into keywords. An answer without any keyword is an error."""
     try:
-        tokens_raw = json.loads(res.text)
-    except (json.JSONDecodeError, AttributeError):
-        return
+        tokens_raw = json.loads(answer or "")
+    except json.JSONDecodeError:
+        raise ValueError("the model's answer is not a list of keywords")
 
     tokens = set()
-    for t in tokens_raw:
-        normalized = _normalise_token(t)
-        if normalized and len(normalized) >= 2:
-            tokens.add(normalized)
-            # Expand compound tokens
-            parts = normalized.split('_')
-            if len(parts) > 1:
-                for p in parts:
-                    if len(p) >= 2:
-                        tokens.add(p)
-
-    # Clear old keywords for this website
-    website.keywords.clear()
-
-    for t in tokens:
-        kw, _ = Keyword.objects.get_or_create(token=t)
-        kw.websites.add(website)
+    for t in tokens_raw if isinstance(tokens_raw, list) else []:
+        normalized = _normalise_token(str(t))
+        if len(normalized) < 2:
+            continue
+        # Expand compound tokens. A keyword has at most 128 characters in the database.
+        for token in [normalized, *normalized.split('_')]:
+            if 2 <= len(token) <= 128:
+                tokens.add(token)
+    if not tokens:
+        raise ValueError("the model's answer holds no keywords")
+    return tokens
 
 
 @shared_task
